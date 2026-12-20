@@ -1,0 +1,155 @@
+.intake-panel {
+  margin: 12px 0 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  padding: 0 18px;
+}
+.intake-panel > summary {
+  cursor: pointer;
+  min-height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  color: var(--deep);
+  list-style: none;
+}
+.intake-panel > summary::-webkit-details-marker {
+  display: none;
+}
+.intake-panel > summary::after {
+  content: "+";
+  margin-left: auto;
+  font-size: 18px;
+  line-height: 1;
+}
+.intake-panel[open] > summary::after {
+  content: "−";
+}
+.intake-panel > summary svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.intake-panel .intake-body {
+  border-top: 1px solid var(--line);
+  padding: 14px 0 18px;
+  display: grid;
+  gap: 16px;
+}
+.intake-panel h3 {
+  font-size: 15px;
+  margin: 0;
+  letter-spacing: -0.02em;
+}
+.intake-panel .row {
+  flex-wrap: wrap;
+}
+.intake-panel label {
+  display: block;
+  font-size: 13px;
+}
+.intake-panel select,
+.intake-panel textarea {
+  font: 500 14px/1.55 var(--type);
+  color: var(--ink);
+  background: var(--sky);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+.intake-panel select {
+  min-height: 44px;
+  max-width: 100%;
+}
+.intake-panel textarea {
+  height: auto;
+  min-height: 44px;
+  resize: vertical;
+}
+.intake-panel .intake-note {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 0;
+}
+.intake-panel .intake-pack {
+  background: var(--sky);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+}
+.intake-panel .intake-pack p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.intake-panel ul {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.intake-panel .intake-questions {
+  display: grid;
+  gap: 10px;
+}
+.intake-panel .intake-question {
+  display: grid;
+  gap: 4px;
+}
+.intake-panel .intake-question span {
+  font-weight: 650;
+  font-size: 13px;
+}
+.intake-panel .intake-question small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.intake-panel .intake-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.intake-panel .intake-actions .primary {
+  min-height: 44px;
+  padding: 0 16px;
+  font-size: 14px;
+}
+.intake-panel .intake-exports {
+  display: grid;
+  gap: 12px;
+}
+.intake-panel .intake-export {
+  min-height: 96px;
+}
+.intake-panel .copy {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--paper);
+  padding: 0 12px;
+  color: var(--deep);
+  min-height: 40px;
+}
+.intake-panel .copy:disabled {
+  background: var(--line);
+}
+.intake-panel .copy-wrap .manual {
+  z-index: 4;
+}
+@media (max-width: 740px) {
+  .intake-panel {
+    padding: 0 12px;
+  }
+  .intake-panel .intake-actions .primary {
+    width: 100%;
+  }
+}
