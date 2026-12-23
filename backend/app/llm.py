@@ -1,8 +1,13 @@
-"""Ollama LLM integration for the briefready backend.
+"""Requesty.ai LLM integration for the BriefReady backend.
 
-Calls the local Ollama HTTP API (``OLLAMA_BASE_URL`` / ``OLLAMA_MODEL``) with
-low temperature and JSON output, validates the model output, retries once on
+Calls the Requesty.ai OpenAI-compatible Chat Completions API
+(``REQUESTY_BASE_URL`` / ``REQUESTY_MODEL`` / ``REQUESTY_API_KEY``) with low
+temperature and JSON output, validates the model output, retries once on
 invalid JSON/schema, and raises clean HTTP 502/503 errors.
+
+The main scope-review and scope-check endpoints are deterministic and do not
+use this client. It powers the legacy LLM-assisted extraction routes
+(``POST /api/analyze`` and ``POST /api/review``).
 """
 from __future__ import annotations
 
@@ -16,18 +21,22 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel, ValidationError
 
-from app.config import ENABLE_FALLBACK as CONFIG_ENABLE_FALLBACK
-from app.config import OLLAMA_HOST, OLLAMA_PORT
-from app.config import OLLAMA_MODEL as CONFIG_OLLAMA_MODEL
+from app.config import (
+    ENABLE_FALLBACK as CONFIG_ENABLE_FALLBACK,
+    LLM_TIMEOUT_SECONDS,
+    REQUESTY_APP_TITLE,
+    REQUESTY_HTTP_REFERER,
+)
+from app.config import requesty_api_key, requesty_base_url, requesty_model
 from app.fallback import handle_fallback
 from app.schemas import BriefResponse
 
-# Public configuration (environment overrides config defaults).
-OLLAMA_MODEL = os.environ.get("OLLAMA_MODEL", "qwen3.5:9b")
-OLLAMA_BASE_URL = os.environ.get(
-    "OLLAMA_BASE_URL", f"http://{OLLAMA_HOST}:{OLLAMA_PORT}"
-).rstrip("/")
 TEMPERATURE = 0.1  # Must stay <= 0.2 for deterministic JSON extraction.
+
+# Module-level defaults (read at import time; runtime helpers read env fresh).
+REQUESTY_BASE_URL = requesty_base_url()
+REQUESTY_MODEL = requesty_model()
+
 
 DEFAULT_SYSTEM_PROMPT = (
     "You are a helpful AI assistant that generates valid JSON responses. "
@@ -36,18 +45,33 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 
-class OllamaUnavailableError(HTTPException):
-    """Raised with HTTP 503 when Ollama is unreachable or down."""
+class LLMConfigurationError(HTTPException):
+    """Raised with HTTP 503 when the Requesty.ai API key is missing."""
 
-    def __init__(self, detail: str = "Ollama service is unavailable."):
+    def __init__(
+        self,
+        detail: str = (
+            "LLM API key is not configured. Set REQUESTY_API_KEY to a valid "
+            "Requesty.ai key (free keys: https://app.requesty.ai)."
+        ),
+    ):
         super().__init__(status_code=503, detail=detail)
 
 
-class OllamaOutputError(HTTPException):
-    """Raised with HTTP 502 when Ollama returns invalid JSON/schema."""
+class LLMUnavailableError(HTTPException):
+    """Raised with HTTP 503 when the LLM provider is unreachable or errors."""
 
-    def __init__(self, detail: str = "Ollama returned invalid output."):
+    def __init__(self, detail: str = "LLM service is unavailable."):
+        super().__init__(status_code=503, detail=detail)
+
+
+class LLMOutputError(HTTPException):
+    """Raised with HTTP 502 when the model returns invalid JSON/schema."""
+
+    def __init__(self, detail: str = "LLM returned invalid output."):
         super().__init__(status_code=502, detail=detail)
+
+
 
 
 class _RequestsShim:
@@ -58,7 +82,13 @@ class _RequestsShim:
     """
 
     @staticmethod
-    def post(url: str, *, headers: Optional[dict] = None, json: Any = None, timeout: float = 60.0):
+    def post(
+        url: str,
+        *,
+        headers: Optional[dict] = None,
+        json: Any = None,
+        timeout: float = 60.0,
+    ):
         with httpx.Client(timeout=timeout) as client:
             return client.post(url, headers=headers, json=json)
 
@@ -67,11 +97,11 @@ requests = _RequestsShim()
 
 
 def _base_url() -> str:
-    return (os.environ.get("OLLAMA_BASE_URL") or OLLAMA_BASE_URL).rstrip("/")
+    return requesty_base_url()
 
 
 def _model_name() -> str:
-    return os.environ.get("OLLAMA_MODEL") or OLLAMA_MODEL or CONFIG_OLLAMA_MODEL
+    return requesty_model()
 
 
 def _fallback_enabled() -> bool:
@@ -82,10 +112,26 @@ def _fallback_enabled() -> bool:
 
 
 def _headers() -> Dict[str, str]:
-    return {
+    headers: Dict[str, str] = {
         "Content-Type": "application/json",
         "Accept": "application/json",
     }
+    key = requesty_api_key()
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+
+    referer = (
+        os.environ.get("REQUESTY_HTTP_REFERER") or REQUESTY_HTTP_REFERER or ""
+    ).strip()
+    if referer:
+        headers["HTTP-Referer"] = referer
+
+    title = (
+        os.environ.get("REQUESTY_APP_TITLE") or REQUESTY_APP_TITLE or "BriefReady"
+    ).strip()
+    if title:
+        headers["X-Title"] = title
+    return headers
 
 
 def _build_payload(
@@ -103,16 +149,15 @@ def _build_payload(
             "schema. Return ONLY valid JSON with no extra text."
         )
 
+    # OpenAI-compatible Chat Completions payload for Requesty.ai.
     return {
         "model": model,
-        "prompt": prompt,
-        "system": system_prompt,
-        "options": {"temperature": TEMPERATURE},
-        "format": "json",
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": prompt},
+        ],
+        "temperature": TEMPERATURE,
         "stream": False,
-        # qwen3.5:9b may otherwise emit JSON in `thinking` with an empty
-        # `response`; ask Ollama to disable thinking while still tolerating it.
-        "think": False,
     }
 
 
@@ -129,31 +174,84 @@ def _strip_code_fences(text: str) -> str:
     return "\n".join(lines).strip()
 
 
+def _content_text(content: Any) -> Optional[str]:
+    """Normalize chat-completions message content (string or content parts)."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+        return "".join(parts)
+    return None
+
+
 def _extract_raw_output(data: Any) -> str:
     if not isinstance(data, dict):
-        raise ValueError("Ollama response envelope is not a JSON object")
+        raise ValueError("LLM response envelope is not a JSON object")
 
-    raw = data.get("response")
-    if not isinstance(raw, str) or not raw.strip():
-        thinking = data.get("thinking")
-        if isinstance(thinking, str) and thinking.strip():
-            raw = thinking.strip()
-        else:
-            message = data.get("message")
+    raw: Optional[str] = None
+
+    # Primary shape: Requesty.ai / OpenAI chat completion.
+    choices = data.get("choices")
+    if isinstance(choices, list) and choices:
+        first = choices[0]
+        if isinstance(first, dict):
+            message = first.get("message")
             if isinstance(message, dict):
-                raw = message.get("content")
+                raw = _content_text(message.get("content"))
+                if not (isinstance(raw, str) and raw.strip()):
+                    for key in ("reasoning_content", "reasoning", "thinking"):
+                        alternative = message.get(key)
+                        if isinstance(alternative, str) and alternative.strip():
+                            raw = alternative
+                            break
+            if not (isinstance(raw, str) and raw.strip()):
+                text = first.get("text")
+                if isinstance(text, str) and text.strip():
+                    raw = text
 
-    if not isinstance(raw, str) or not raw.strip():
-        raise ValueError("Ollama returned an empty response")
+    # Tolerate simple/legacy envelopes ({"response": ...} / {"thinking": ...}).
+    if not (isinstance(raw, str) and raw.strip()):
+        legacy = data.get("response")
+        if isinstance(legacy, str) and legacy.strip():
+            raw = legacy
+        else:
+            thinking = data.get("thinking")
+            if isinstance(thinking, str) and thinking.strip():
+                raw = thinking
+            else:
+                message = data.get("message")
+                if isinstance(message, dict):
+                    raw = _content_text(message.get("content"))
+
+    if not (isinstance(raw, str) and raw.strip()):
+        raise ValueError("LLM returned an empty response")
 
     return raw
 
 
 def _parse_and_validate(raw: str, schema: Optional[Type[BaseModel]] = None) -> Any:
+    cleaned = _strip_code_fences(raw)
     try:
-        parsed = json.loads(_strip_code_fences(raw))
-    except (json.JSONDecodeError, TypeError) as exc:
-        raise ValueError(f"invalid JSON: {exc}") from exc
+        parsed = json.loads(cleaned)
+    except (json.JSONDecodeError, TypeError):
+        # Last resort: pull the outermost JSON object/array out of prose.
+        try:
+            starts = [i for i in (cleaned.find("{"), cleaned.find("[")) if i >= 0]
+            if not starts:
+                raise json.JSONDecodeError("No JSON value found", cleaned, 0)
+            start = min(starts)
+            closer = "}" if cleaned[start] == "{" else "]"
+            end = cleaned.rfind(closer)
+            if end <= start:
+                raise json.JSONDecodeError("Unterminated JSON value", cleaned, start)
+            parsed = json.loads(cleaned[start : end + 1])
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise ValueError(f"invalid JSON: {exc}") from exc
 
     if schema is not None:
         if not (isinstance(schema, type) and issubclass(schema, BaseModel)):
@@ -179,9 +277,9 @@ def _parse_and_validate(raw: str, schema: Optional[Type[BaseModel]] = None) -> A
 def _fallback_result(reason: str, base_url: str, model: str) -> Dict[str, Any]:
     message = f"We're having trouble connecting to {model}. Try again in a moment."
     suggested_actions = [
-        "Check that Ollama is running: `ollama serve`",
-        f"Verify the model is available: `ollama pull {model}`",
-        f"Check that Ollama is reachable at {base_url}",
+        "Check that REQUESTY_API_KEY is set and valid (https://app.requesty.ai)",
+        f"Check that the model id is available: {model}",
+        f"Check that the backend can reach {base_url}",
     ]
 
     # Reuse app/fallback.py's messaging when it can be produced cleanly.
@@ -200,7 +298,7 @@ def _fallback_result(reason: str, base_url: str, model: str) -> Dict[str, Any]:
     }
     return {
         "fallback_used": True,
-        "error": "Ollama unavailable",
+        "error": "LLM unavailable",
         "message": message,
         "suggested_actions": suggested_actions,
         # Included so app.main's process_analyze can surface the fallback payload.
@@ -216,21 +314,54 @@ def _unavailable(
     if _fallback_enabled():
         return _fallback_result(str(exc), base_url, model)
 
-    raise OllamaUnavailableError(
-        f"Ollama is unavailable at {base_url} (model: {model}). {exc}"
+    raise LLMUnavailableError(
+        f"LLM provider is unavailable at {base_url} (model: {model}). {exc}"
     ) from exc
 
 
-class OllamaClient:
-    """Async wrapper around the Ollama HTTP API."""
+def _provider_error_message(status: Any, response: Any) -> str:
+    """Explain common Requesty.ai error statuses in plain language."""
+    hint = ""
+    body_text = ""
+    try:
+        parsed = response.json()
+        if isinstance(parsed, dict):
+            error = parsed.get("error")
+            if isinstance(error, dict):
+                body_text = str(error.get("message") or "")
+            elif isinstance(error, str):
+                body_text = error
+            elif isinstance(parsed.get("message"), str):
+                body_text = str(parsed["message"])
+    except Exception:
+        body_text = ""
+    suffix = f" {body_text.strip()[:200]}" if body_text.strip() else ""
+
+    if status in (401, 403):
+        hint = "Requesty rejected the API key; check REQUESTY_API_KEY."
+    elif status == 402:
+        hint = "The selected model needs credits; use a free model or top up."
+    elif status == 404:
+        hint = "The model id was not found; check REQUESTY_MODEL."
+    elif status == 429:
+        hint = "Requesty rate limit reached; wait for the window to reset."
+    elif status == 503:
+        hint = "Requesty is temporarily unreachable or the service is down."
+
+    base = f"Requesty API error ({status})"
+    return f"{base} {hint}{suffix}".strip()
+
+
+class LLMClient:
+    """Async wrapper around the Requesty.ai Chat Completions API."""
 
     def __init__(
         self,
         base_url: Optional[str] = None,
         model: Optional[str] = None,
     ):
-        self.base_url = (base_url or OLLAMA_BASE_URL).rstrip("/")
-        self.model = model or OLLAMA_MODEL
+        self.base_url = (base_url or REQUESTY_BASE_URL).rstrip("/")
+        self.model = model or REQUESTY_MODEL
 
     async def post(
         self,
@@ -240,7 +371,7 @@ class OllamaClient:
         json: Any = None,
         timeout: float = 60.0,
     ):
-        """POST to Ollama without blocking the event loop."""
+        """POST to the LLM provider without blocking the event loop."""
         return await asyncio.to_thread(
             requests.post, url, headers=headers, json=json, timeout=timeout
         )
@@ -252,9 +383,12 @@ class OllamaClient:
         system: Optional[str] = None,
         schema: Optional[Type[BaseModel]] = None,
     ) -> Any:
+        if not requesty_api_key():
+            raise LLMConfigurationError()
+
         base_url = _base_url()
         model = _model_name()
-        url = f"{base_url}/api/generate"
+        url = f"{base_url}/chat/completions"
         last_error: Optional[Exception] = None
 
         # Two attempts total: initial call + one retry on invalid JSON/schema.
@@ -265,7 +399,7 @@ class OllamaClient:
                     url,
                     headers=_headers(),
                     json=payload,
-                    timeout=60.0,
+                    timeout=LLM_TIMEOUT_SECONDS,
                 )
                 if inspect.isawaitable(response):
                     response = await response
@@ -274,9 +408,8 @@ class OllamaClient:
 
             status = getattr(response, "status_code", None)
             if status != 200:
-                return _unavailable(
-                    RuntimeError(f"Ollama API error ({status})"), base_url, model
-                )
+                message = _provider_error_message(status, response)
+                return _unavailable(RuntimeError(message), base_url, model)
 
             try:
                 data = response.json()
@@ -288,8 +421,8 @@ class OllamaClient:
                 last_error = exc
                 continue
 
-        raise OllamaOutputError(
-            f"Ollama returned invalid JSON/schema after retry: {last_error}"
+        raise LLMOutputError(
+            f"LLM returned invalid JSON/schema after retry: {last_error}"
         )
 
     async def __call__(
@@ -313,10 +446,13 @@ def generate_response(
     system: Optional[str] = None,
     schema: Optional[Type[BaseModel]] = None,
 ) -> Any:
-    """Synchronously call Ollama and return parsed, validated JSON."""
+    """Synchronously call Requesty.ai and return parsed, validated JSON."""
+    if not requesty_api_key():
+        raise LLMConfigurationError()
+
     base_url = _base_url()
     model = _model_name()
-    url = f"{base_url}/api/generate"
+    url = f"{base_url}/chat/completions"
     last_error: Optional[Exception] = None
 
     for attempt in range(2):
@@ -326,16 +462,15 @@ def generate_response(
                 url,
                 headers=_headers(),
                 json=payload,
-                timeout=60.0,
+                timeout=LLM_TIMEOUT_SECONDS,
             )
         except Exception as exc:
             return _unavailable(exc, base_url, model)
 
         status = getattr(response, "status_code", None)
         if status != 200:
-            return _unavailable(
-                RuntimeError(f"Ollama API error ({status})"), base_url, model
-            )
+            message = _provider_error_message(status, response)
+            return _unavailable(RuntimeError(message), base_url, model)
 
         try:
             data = response.json()
@@ -347,8 +482,8 @@ def generate_response(
             last_error = exc
             continue
 
-    raise OllamaOutputError(
-        f"Ollama returned invalid JSON/schema after retry: {last_error}"
+    raise LLMOutputError(
+        f"LLM returned invalid JSON/schema after retry: {last_error}"
     )
 
 
@@ -358,9 +493,10 @@ async def generate_response_async(
     system: Optional[str] = None,
     schema: Optional[Type[BaseModel]] = None,
 ) -> Any:
-    """Asynchronously call Ollama and return parsed, validated JSON."""
-    return await ollama_client.generate(prompt, system=system, schema=schema)
+    """Asynchronously call Requesty.ai and return parsed, validated JSON."""
+    return await llm_client.generate(prompt, system=system, schema=schema)
 
 
-# Singleton client used by app.main (and patchable as app.main.ollama_client).
-ollama_client = OllamaClient()
+# Singleton client used by app.main (and patchable as app.main.llm_client).
+llm_client = LLMClient()
+

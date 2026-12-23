@@ -1,4 +1,4 @@
-"""API tests for the Briefly backend."""
+"""API tests for the BriefReady backend."""
 import json
 import os
 from unittest.mock import MagicMock, patch
@@ -20,11 +20,22 @@ def reset_rate_limiter():
     rate_limiter.request_counts.clear()
 
 
-def _ollama_json_response(payload):
-    """Build a mocked Ollama HTTP response wrapping a JSON payload string."""
+def _llm_json_response(payload):
+    """Build a mocked Requesty.ai chat-completions response for a JSON payload."""
     return MagicMock(
         status_code=200,
-        json=lambda: {"response": json.dumps(payload)},
+        json=lambda: {
+            "choices": [
+                {
+                    "index": 0,
+                    "message": {
+                        "role": "assistant",
+                        "content": json.dumps(payload),
+                    },
+                    "finish_reason": "stop",
+                }
+            ]
+        },
     )
 
 
@@ -74,7 +85,7 @@ class TestInputValidation:
 class TestAnalyzeSuccess:
     """Tests for successful analysis and quote verification."""
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_analyze_modern_website(self, mock_post):
         llm_payload = {
             "quotes": [
@@ -95,7 +106,7 @@ class TestAnalyzeSuccess:
             "confirmed_count": 1,
             "unclear_count": 1,
         }
-        mock_post.return_value = _ollama_json_response(llm_payload)
+        mock_post.return_value = _llm_json_response(llm_payload)
 
         response = client.post(
             "/api/analyze",
@@ -115,7 +126,7 @@ class TestAnalyzeSuccess:
         assert "tasks" in data
         assert data["quotes"][0]["status"] == "unclear"
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_verbatim_quote_verification_confirmed(self, mock_post):
         llm_payload = {
             "quotes": [
@@ -129,7 +140,7 @@ class TestAnalyzeSuccess:
             "confirmed_count": 1,
             "unclear_count": 0,
         }
-        mock_post.return_value = _ollama_json_response(llm_payload)
+        mock_post.return_value = _llm_json_response(llm_payload)
 
         response = client.post(
             "/api/analyze",
@@ -144,9 +155,9 @@ class TestAnalyzeSuccess:
 
 
 class TestLLMErrors:
-    """Tests for Ollama error mapping."""
+    """Tests for LLM provider error mapping."""
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_malformed_json_raises_502_and_retries_once(self, mock_post):
         mock_post.return_value = MagicMock(
             status_code=200,
@@ -158,7 +169,7 @@ class TestLLMErrors:
         assert response.status_code == 502
         assert mock_post.call_count == 2
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_invalid_schema_raises_502(self, mock_post):
         llm_payload = {
             "quotes": [
@@ -171,18 +182,18 @@ class TestLLMErrors:
             ],
             "questions": [],
         }
-        mock_post.return_value = _ollama_json_response(llm_payload)
+        mock_post.return_value = _llm_json_response(llm_payload)
 
         response = client.post("/api/analyze", json={"prompt": "Test prompt"})
 
         assert response.status_code == 502
         assert mock_post.call_count == 2
 
-    @patch("app.main.ollama_client.post")
-    def test_ollama_unreachable_raises_503_when_fallback_off(self, mock_post):
+    @patch("app.main.llm_client.post")
+    def test_llm_unreachable_raises_503_when_fallback_off(self, mock_post):
         with patch.dict(os.environ, {"ENABLE_FALLBACK": "false"}):
             mock_post.side_effect = RuntimeError(
-                "Ollama API error (503): Unreachable"
+                "Requesty API error (503): Unreachable"
             )
             response = client.post(
                 "/api/analyze", json={"prompt": "Test prompt"}
@@ -194,11 +205,11 @@ class TestLLMErrors:
 class TestFallbackMode:
     """Tests for optional fallback behavior."""
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_fallback_disabled_returns_503(self, mock_post):
         with patch.dict(os.environ, {"ENABLE_FALLBACK": "false"}):
             mock_post.side_effect = RuntimeError(
-                "Ollama API error (503): Unreachable"
+                "Requesty API error (503): Unreachable"
             )
             response = client.post(
                 "/api/analyze", json={"prompt": "Test prompt"}
@@ -206,11 +217,11 @@ class TestFallbackMode:
 
         assert response.status_code == 503
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_fallback_enabled_returns_graceful_payload(self, mock_post):
         with patch.dict(os.environ, {"ENABLE_FALLBACK": "true"}):
             mock_post.side_effect = RuntimeError(
-                "Ollama API error (503): Unreachable"
+                "Requesty API error (503): Unreachable"
             )
             response = client.post(
                 "/api/analyze", json={"prompt": "Test prompt"}
@@ -228,7 +239,7 @@ class TestFallbackMode:
 class TestRateLimit:
     """Tests for the 10 requests/minute per-IP rate limit."""
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_eleventh_request_returns_429(self, mock_post):
         llm_payload = {
             "quotes": [],
@@ -236,7 +247,7 @@ class TestRateLimit:
             "confirmed_count": 0,
             "unclear_count": 0,
         }
-        mock_post.return_value = _ollama_json_response(llm_payload)
+        mock_post.return_value = _llm_json_response(llm_payload)
 
         for _ in range(10):
             response = client.post(
@@ -254,8 +265,8 @@ class TestRateLimit:
         assert "Retry-After" in response.headers
 
 
-def test_live_ollama_call():
-    """End-to-end endpoint test with the Ollama HTTP call mocked (sync)."""
+def test_llm_http_call_with_requesty_envelope():
+    """End-to-end endpoint test with the Requesty.ai HTTP call mocked (sync)."""
     llm_payload = {
         "quotes": [
             {
@@ -273,7 +284,16 @@ def test_live_ollama_call():
     mock_response = MagicMock()
     mock_response.status_code = 200
     mock_response.json.return_value = {
-        "response": json.dumps(llm_payload)
+        "choices": [
+            {
+                "index": 0,
+                "message": {
+                    "role": "assistant",
+                    "content": json.dumps(llm_payload),
+                },
+                "finish_reason": "stop",
+            }
+        ]
     }
 
     with patch("app.llm.requests.post", return_value=mock_response) as mock_post:
@@ -288,15 +308,24 @@ def test_live_ollama_call():
     assert "quotes" in data
     assert mock_post.called
 
+    called_url = mock_post.call_args.args[0]
+    assert called_url == "https://router.requesty.ai/v1/chat/completions"
+    called_headers = mock_post.call_args.kwargs["headers"]
+    assert called_headers["Authorization"] == "Bearer test-requesty-key"
+    assert called_headers["X-Title"] == "BriefReady"
+    called_payload = mock_post.call_args.kwargs["json"]
+    assert called_payload["model"] == "google/gemma-4-31b-it"
+    assert called_payload["stream"] is False
+    assert called_payload["temperature"] <= 0.2
+    assert [m["role"] for m in called_payload["messages"]] == ["system", "user"]
 
-class TestThinkingFallback:
-    """qwen3.5:9b may return JSON in `thinking` with an empty `response`."""
 
-    @patch("app.main.ollama_client.post")
-    def test_generate_payload_disables_thinking_and_keeps_json_low_temp(
-        self, mock_post
-    ):
-        mock_post.return_value = _ollama_json_response(
+class TestRequestyPayloadAndExtraction:
+    """Requesty.ai chat-completions payload and response extraction."""
+
+    @patch("app.main.llm_client.post")
+    def test_generate_payload_uses_chat_completions_low_temp(self, mock_post):
+        mock_post.return_value = _llm_json_response(
             {"quotes": [], "questions": []}
         )
 
@@ -306,14 +335,21 @@ class TestThinkingFallback:
         )
 
         assert response.status_code == 200
-        payload = mock_post.call_args.kwargs["json"]
-        assert payload["think"] is False
-        assert payload["format"] == "json"
+        call = mock_post.call_args
+        assert call.args[0].endswith("/chat/completions")
+        payload = call.kwargs["json"]
         assert payload["stream"] is False
-        assert payload["options"]["temperature"] <= 0.2
+        assert payload["temperature"] <= 0.2
+        assert [m["role"] for m in payload["messages"]] == ["system", "user"]
+        assert payload["messages"][1]["content"].endswith(
+            "Build a modern website quickly."
+        )
+        assert call.kwargs["headers"]["Authorization"] == (
+            "Bearer test-requesty-key"
+        )
 
-    @patch("app.main.ollama_client.post")
-    def test_empty_response_uses_thinking_json(self, mock_post):
+    @patch("app.main.llm_client.post")
+    def test_empty_content_uses_reasoning_content(self, mock_post):
         llm_payload = {
             "quotes": [
                 {
@@ -327,8 +363,16 @@ class TestThinkingFallback:
         mock_post.return_value = MagicMock(
             status_code=200,
             json=lambda: {
-                "response": "",
-                "thinking": "  " + json.dumps(llm_payload) + "\n",
+                "choices": [
+                    {
+                        "message": {
+                            "content": "",
+                            "reasoning_content": "  "
+                            + json.dumps(llm_payload)
+                            + "\n",
+                        }
+                    }
+                ]
             },
         )
 
@@ -344,8 +388,8 @@ class TestThinkingFallback:
         ]
         assert len(data["quotes"]) == 1
 
-    @patch("app.main.ollama_client.post")
-    def test_thinking_json_with_code_fences_is_parsed(self, mock_post):
+    @patch("app.main.llm_client.post")
+    def test_fenced_json_content_is_parsed(self, mock_post):
         llm_payload = {
             "quotes": [
                 {
@@ -359,7 +403,9 @@ class TestThinkingFallback:
         fenced = "```json\n" + json.dumps(llm_payload) + "\n```"
         mock_post.return_value = MagicMock(
             status_code=200,
-            json=lambda: {"response": "   ", "thinking": fenced},
+            json=lambda: {
+                "choices": [{"message": {"content": "   " + fenced}}]
+            },
         )
 
         response = client.post(
@@ -371,8 +417,8 @@ class TestThinkingFallback:
         assert len(response.json()["quotes"]) == 1
         assert mock_post.call_count == 1
 
-    @patch("app.main.ollama_client.post")
-    def test_review_endpoint_uses_thinking_fallback(self, mock_post):
+    @patch("app.main.llm_client.post")
+    def test_review_endpoint_uses_reasoning_content(self, mock_post):
         text = "Build a modern website quickly."
         llm_payload = {
             "quotes": [
@@ -387,8 +433,14 @@ class TestThinkingFallback:
         mock_post.return_value = MagicMock(
             status_code=200,
             json=lambda: {
-                "response": "",
-                "thinking": json.dumps(llm_payload),
+                "choices": [
+                    {
+                        "message": {
+                            "content": "",
+                            "reasoning_content": json.dumps(llm_payload),
+                        }
+                    }
+                ]
             },
         )
 
@@ -407,14 +459,20 @@ class TestThinkingFallback:
             "Which design style or references should guide the look?",
         ]
 
-    @patch("app.main.ollama_client.post")
-    def test_response_takes_precedence_over_thinking(self, mock_post):
+    @patch("app.main.llm_client.post")
+    def test_content_takes_precedence_over_reasoning(self, mock_post):
         llm_payload = {"quotes": [], "questions": []}
         mock_post.return_value = MagicMock(
             status_code=200,
             json=lambda: {
-                "response": json.dumps(llm_payload),
-                "thinking": "not valid json at all",
+                "choices": [
+                    {
+                        "message": {
+                            "content": json.dumps(llm_payload),
+                            "reasoning_content": "not valid json at all",
+                        }
+                    }
+                ]
             },
         )
 
@@ -427,11 +485,17 @@ class TestThinkingFallback:
         assert response.json()["quotes"] == []
         assert mock_post.call_count == 1
 
-    @patch("app.main.ollama_client.post")
-    def test_empty_response_and_empty_thinking_still_returns_502(self, mock_post):
+    @patch("app.main.llm_client.post")
+    def test_empty_content_and_empty_reasoning_still_returns_502(
+        self, mock_post
+    ):
         mock_post.return_value = MagicMock(
             status_code=200,
-            json=lambda: {"response": "", "thinking": "   "},
+            json=lambda: {
+                "choices": [
+                    {"message": {"content": "", "reasoning_content": "   "}}
+                ]
+            },
         )
 
         response = client.post(
@@ -441,6 +505,33 @@ class TestThinkingFallback:
 
         assert response.status_code == 502
         assert mock_post.call_count == 2
+
+    @patch("app.main.llm_client.post")
+    def test_rejected_api_key_mentions_requesty_key(self, mock_post, monkeypatch):
+        monkeypatch.delenv("ENABLE_FALLBACK", raising=False)
+        mock_post.return_value = MagicMock(
+            status_code=401,
+            json=lambda: {"error": {"message": "Invalid API key"}},
+        )
+
+        response = client.post(
+            "/api/analyze", json={"prompt": "Build a modern website quickly."}
+        )
+
+        assert response.status_code == 503
+        assert "REQUESTY_API_KEY" in response.json()["detail"]
+
+    def test_missing_api_key_returns_503_before_calling_provider(
+        self, monkeypatch
+    ):
+        monkeypatch.delenv("REQUESTY_API_KEY", raising=False)
+
+        response = client.post(
+            "/api/analyze", json={"prompt": "Build a modern website quickly."}
+        )
+
+        assert response.status_code == 503
+        assert "REQUESTY_API_KEY" in response.json()["detail"]
 
 
 CATEGORIES = {
@@ -519,7 +610,7 @@ class TestReviewValidation:
             {"text": "   \n\t", "mode": "Local demo"},
             {"text": "a" * 8001, "mode": "Local demo"},
             {"text": 123, "mode": "Local demo"},
-            {"text": "Build a website.", "mode": "Ollama"},
+            {"text": "Build a website.", "mode": "Requesty"},
             {"text": "Build a website.", "mode": "local demo"},
             {"text": "Build a website.", "mode": "Local demo", "extra": "bad"},
         ],
@@ -544,8 +635,8 @@ class TestReviewValidation:
 class TestReviewModeAndLimits:
     """Mode mismatch (409) and rate limiting (429) for POST /api/review."""
 
-    @patch("app.main.ollama_client.post")
-    def test_mode_mismatch_returns_409_without_calling_ollama(
+    @patch("app.main.llm_client.post")
+    def test_mode_mismatch_returns_409_without_calling_llm(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
@@ -557,12 +648,12 @@ class TestReviewModeAndLimits:
         assert "Local demo" in response.json()["detail"]
         assert mock_post.call_count == 0
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_groq_mode_succeeds_when_server_configured_for_groq(
         self, mock_post, monkeypatch
     ):
         monkeypatch.setenv("REVIEW_MODE", "Groq")
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {"quotes": [], "questions": []}
         )
         response = client.post(
@@ -574,7 +665,7 @@ class TestReviewModeAndLimits:
             response.json(), "Build a modern website quickly.", "Groq"
         )
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_groq_request_rejected_when_server_is_local_demo(
         self, mock_post, monkeypatch
     ):
@@ -587,10 +678,10 @@ class TestReviewModeAndLimits:
         assert "Groq" in response.json()["detail"]
         assert mock_post.call_count == 0
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_eleventh_review_request_returns_429(self, mock_post, monkeypatch):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {"quotes": [], "questions": []}
         )
         for _ in range(10):
@@ -613,13 +704,13 @@ class TestReviewModeAndLimits:
 class TestReviewSuccess:
     """Response mapping and validation for POST /api/review."""
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_review_maps_legacy_payload_and_passes_frontend_guard(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Build a modern website quickly."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -669,13 +760,13 @@ class TestReviewSuccess:
         assert ("Deadline", "Missing", None) in points
         assert ("Pages", "Missing", None) in points
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_confirmed_indicator_sentence_is_returned_verbatim(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Yes, I confirm we need a modern website."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -699,11 +790,11 @@ class TestReviewSuccess:
         ]
         assert data["questions"] == []
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_verbatim_note_is_used_directly_as_quote(self, mock_post, monkeypatch):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Please deliver the product copy by Friday."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -726,11 +817,11 @@ class TestReviewSuccess:
             {"category": "Content", "status": "Unclear", "quote": "product copy"}
         ]
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_non_verbatim_note_never_leaks_into_quotes(self, mock_post, monkeypatch):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Build a modern website quickly."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -753,13 +844,13 @@ class TestReviewSuccess:
             {"category": "Deliverables", "status": "Missing", "quote": None}
         ]
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_questions_capped_at_five_ranked_and_normalised(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Build a modern website quickly."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [],
                 "questions": [
@@ -784,13 +875,13 @@ class TestReviewSuccess:
             {"category": "Deliverables", "status": "Missing", "quote": None}
         ]
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_vague_terms_preserve_source_case_and_drop_overlaps(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "We need a user-friendly, modern site ASAP."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {"quotes": [], "questions": []}
         )
 
@@ -802,12 +893,12 @@ class TestReviewSuccess:
         _assert_matches_frontend_guard(data, text, "Local demo")
         assert data["vague"] == ["user-friendly", "modern", "ASAP"]
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_review_accepts_one_and_eight_thousand_character_texts(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {"quotes": [], "questions": []}
         )
         for text in ("a", "b" * 8000):
@@ -874,13 +965,13 @@ class TestFallbackQuestions:
             ]
         ) == []
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_review_adds_fallback_questions_when_model_returns_none(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Build a modern website quickly."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -923,13 +1014,13 @@ class TestFallbackQuestions:
         ]
         assert all(q.endswith("?") for q in data["questions"])
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_review_merges_fallback_only_below_three_questions(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Build a modern website quickly."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -978,13 +1069,13 @@ class TestFallbackQuestions:
             "When is the final deadline or launch date?",
         ]
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_review_does_not_add_fallback_when_three_questions_returned(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Build a modern website quickly."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -1014,13 +1105,13 @@ class TestFallbackQuestions:
             "What is the budget?",
         ]
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_review_fallback_dedupes_existing_question_and_skips_confirmed(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         text = "Yes, I confirm we need a modern website."
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -1041,7 +1132,7 @@ class TestFallbackQuestions:
         _assert_matches_frontend_guard(data, text, "Local demo")
         assert data["questions"] == []
 
-        mock_post.return_value = _ollama_json_response(
+        mock_post.return_value = _llm_json_response(
             {
                 "quotes": [
                     {
@@ -1070,9 +1161,9 @@ class TestFallbackQuestions:
 
 
 class TestReviewErrors:
-    """Ollama failure mapping for POST /api/review."""
+    """LLM provider failure mapping for POST /api/review."""
 
-    @patch("app.main.ollama_client.post")
+    @patch("app.main.llm_client.post")
     def test_malformed_json_returns_502_and_retries_once(
         self, mock_post, monkeypatch
     ):
@@ -1089,11 +1180,11 @@ class TestReviewErrors:
         assert response.status_code == 502
         assert mock_post.call_count == 2
 
-    @patch("app.main.ollama_client.post")
-    def test_ollama_unreachable_returns_503_by_default(self, mock_post, monkeypatch):
+    @patch("app.main.llm_client.post")
+    def test_llm_unreachable_returns_503_by_default(self, mock_post, monkeypatch):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         monkeypatch.delenv("ENABLE_FALLBACK", raising=False)
-        mock_post.side_effect = RuntimeError("Ollama API error (503): Unreachable")
+        mock_post.side_effect = RuntimeError("Requesty API error (503): Unreachable")
 
         response = client.post(
             "/api/review",
@@ -1101,13 +1192,13 @@ class TestReviewErrors:
         )
         assert response.status_code == 503
 
-    @patch("app.main.ollama_client.post")
-    def test_ollama_unreachable_still_503_when_fallback_enabled(
+    @patch("app.main.llm_client.post")
+    def test_llm_unreachable_still_503_when_fallback_enabled(
         self, mock_post, monkeypatch
     ):
         monkeypatch.delenv("REVIEW_MODE", raising=False)
         monkeypatch.setenv("ENABLE_FALLBACK", "true")
-        mock_post.side_effect = RuntimeError("Ollama API error (503): Unreachable")
+        mock_post.side_effect = RuntimeError("Requesty API error (503): Unreachable")
 
         response = client.post(
             "/api/review",

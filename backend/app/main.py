@@ -1,11 +1,12 @@
-"""Briefly - FastAPI application for brief analysis and task extraction."""
+"""BriefReady - FastAPI application for brief analysis and task extraction."""
 from __future__ import annotations
 
 import os
 import re
 import sys
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Literal, Optional, Tuple
+from typing import Any, AsyncIterator, Dict, List, Literal, Optional, Tuple
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
@@ -24,23 +25,46 @@ sys.modules.setdefault("config", app_config)
 sys.modules.setdefault("prompts", app_prompts)
 
 from app.config import ENABLE_FALLBACK as CONFIG_ENABLE_FALLBACK
-from app.config import OLLAMA_MODEL, RATE_LIMIT_REQUESTS, RATE_LIMIT_WINDOW
+from app.config import (
+    RATE_LIMIT_REQUESTS,
+    RATE_LIMIT_WINDOW,
+    requesty_api_key,
+    requesty_base_url,
+    requesty_model,
+)
 from app.fallback import handle_fallback
-from app.llm import OllamaOutputError, OllamaUnavailableError, ollama_client
+from app.llm import LLMOutputError, LLMUnavailableError, llm_client
 from app.ratelimit import RateLimiter
 from app.review_fallback import fallback_questions_for_points
-from app.scopeguard import (
+from app.briefready import (
     PackValidationError,
     analyze_scope,
     check_scope_change,
     load_default_pack,
 )
 
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    """Fail fast when the required Requesty.ai API key is missing."""
+    if not requesty_api_key():
+        raise RuntimeError(
+            "REQUESTY_API_KEY is required to start BriefReady. "
+            "Create a free key at https://app.requesty.ai, then set "
+            "REQUESTY_API_KEY in the backend environment "
+            "(or in backend/.env for local development)."
+        )
+    yield
+
+
 # Initialize FastAPI application
 app = FastAPI(
-    title="Briefly API",
-    description="API for analyzing briefs and extracting structured tasks",
+    title="BriefReady API",
+    description=(
+        "API for deterministic scope review, scope-creep checks and "
+        "LLM-assisted brief analysis"
+    ),
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 # Rate limiter: 10 requests per minute per IP (from app.config / app.ratelimit).
@@ -60,9 +84,12 @@ _configured_origins = [
     for origin in os.environ.get("CORS_ORIGINS", "").split(",")
     if origin.strip()
 ]
+# Optional regex for preview deployments (e.g. https://.*\.vercel\.app).
+_configured_origin_regex = os.environ.get("CORS_ORIGIN_REGEX", "").strip() or None
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_configured_origins or _default_cors_origins,
+    allow_origin_regex=_configured_origin_regex,
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=["Content-Type", "Accept", "Authorization"],
@@ -172,13 +199,14 @@ def _fallback_payload(
     message: Optional[str] = None,
     suggested_actions: Optional[List[str]] = None,
 ) -> Dict[str, Any]:
+    model = requesty_model()
     fallback_message = message or (
-        f"We're having trouble connecting to {OLLAMA_MODEL}. Try again in a moment."
+        f"We're having trouble connecting to {model}. Try again in a moment."
     )
     actions = suggested_actions or [
-        "Check that Ollama is running: `ollama serve`",
-        f"Verify the model is available: `ollama pull {OLLAMA_MODEL}`",
-        "Try again in a moment.",
+        "Check that REQUESTY_API_KEY is set and valid (https://app.requesty.ai)",
+        f"Check that the model id is available: {model}",
+        f"Check that the backend can reach {requesty_base_url()}",
     ]
     return {
         "quotes": [],
@@ -691,8 +719,8 @@ _STOPWORDS = frozenset(
 def _review_mode() -> str:
     """Return the configured processing mode.
 
-    This backend runs against local Ollama, so the default is "Local demo".
-    Set REVIEW_MODE=Groq to advertise Groq mode instead.
+    This backend runs against the Requesty.ai LLM router, so the default is
+    "Local demo". Set REVIEW_MODE=Groq to advertise Groq mode instead.
     """
     raw = os.environ.get("REVIEW_MODE")
     if raw is not None and raw.strip().lower() == "groq":
@@ -907,20 +935,20 @@ async def _run_extraction(
     Dict[str, Any],
     Any,
 ]:
-    """Run the existing Ollama extraction and quote-validation flow.
+    """Run the LLM-assisted extraction and quote-validation flow.
 
     Returns ``(fallback_payload, quotes, questions, verification, data)``.
-    When Ollama is unavailable and ``allow_fallback`` is true, the graceful
+    When the LLM provider is unavailable and ``allow_fallback`` is true, the graceful
     fallback payload is returned in the first slot; otherwise HTTP 502/503 is
     raised exactly as before.
     """
     analysis_prompt = _build_analysis_prompt(prompt_text)
 
     try:
-        result = await ollama_client(analysis_prompt)
-    except OllamaOutputError as exc:
+        result = await llm_client(analysis_prompt)
+    except LLMOutputError as exc:
         raise HTTPException(status_code=502, detail=exc.detail) from exc
-    except OllamaUnavailableError as exc:
+    except LLMUnavailableError as exc:
         if allow_fallback:
             return _make_fallback_response(prompt_text), [], [], {}, None
         raise HTTPException(status_code=503, detail=exc.detail) from exc
@@ -931,7 +959,7 @@ async def _run_extraction(
             return _make_fallback_response(prompt_text), [], [], {}, None
         raise HTTPException(
             status_code=503,
-            detail=f"Ollama is unavailable: {exc}",
+            detail=f"The LLM service is unavailable: {exc}",
         ) from exc
 
     if isinstance(result, dict) and result.get("fallback_used"):
@@ -948,7 +976,7 @@ async def _run_extraction(
             )
         raise HTTPException(
             status_code=503,
-            detail=result.get("message") or "Ollama service is unavailable.",
+            detail=result.get("message") or "LLM service is unavailable.",
         )
 
     data = result.get("response", {}) if isinstance(result, dict) else result
@@ -969,12 +997,14 @@ async def _run_extraction(
 
 
 @app.get("/health")
-async def health_check() -> Dict[str, str]:
+async def health_check() -> Dict[str, Any]:
     """Health check endpoint."""
     return {
         "status": "healthy",
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "version": "1.0.0",
+        "llm_provider": "requesty",
+        "llm_configured": bool(requesty_api_key()),
     }
 
 
@@ -983,8 +1013,8 @@ async def analyze_prompt(payload: AnalyzeRequest, request: Request) -> Dict[str,
     """Analyze a brief and return extracted quotes/questions.
 
     Raises:
-        HTTPException: 429 rate limit, 502 invalid Ollama output,
-            503 Ollama unavailable (when fallback is disabled).
+        HTTPException: 429 rate limit, 502 invalid LLM output,
+            503 LLM unavailable (when fallback is disabled).
     """
     _check_rate_limit(request)
 
@@ -1015,7 +1045,7 @@ async def review_status() -> JSONResponse:
 
 @app.get("/api/rulebooks")
 async def scope_rulebooks() -> Dict[str, Any]:
-    """Return the built-in ScopeGuard rulebooks, vague triggers and effort table."""
+    """Return the built-in BriefReady rulebooks, vague triggers and effort table."""
     return load_default_pack()
 
 
@@ -1059,8 +1089,8 @@ async def review_request(payload: ReviewRequest, request: Request) -> Dict[str, 
     """Compatibility endpoint returning the frontend's ``Review`` shape.
 
     Raises:
-        HTTPException: 429 rate limit, 409 mode mismatch, 502 invalid Ollama
-            output, 503 Ollama unavailable.
+        HTTPException: 429 rate limit, 409 mode mismatch, 502 invalid LLM
+            output, 503 LLM unavailable.
     """
     _check_rate_limit(request)
 
@@ -1078,7 +1108,7 @@ async def review_request(payload: ReviewRequest, request: Request) -> Dict[str, 
         payload.text, allow_fallback=False
     )
     if fallback is not None:  # pragma: no cover - allow_fallback is False
-        raise HTTPException(status_code=503, detail="Ollama service is unavailable.")
+        raise HTTPException(status_code=503, detail="LLM service is unavailable.")
 
     points = _review_points(quotes, payload.text)
     review_questions = _review_questions(questions)

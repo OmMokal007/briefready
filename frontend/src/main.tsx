@@ -1,7 +1,7 @@
 import "@fontsource-variable/manrope";
 import "@fontsource/instrument-serif/latin-400.css";
 import "@fontsource/instrument-serif/latin-400-italic.css";
-import "./scopeguard/scopeguard.css";
+import "./briefready/briefready.css";
 
 import { createRoot } from "react-dom/client";
 import {
@@ -13,12 +13,12 @@ import {
   MessagesSquare,
   ScanText,
 } from "lucide-react";
-import { ScopeGuardApp } from "./scopeguard/App";
+import { BriefReadyApp } from "./briefready/App";
 
 /* --------------------------------------------------------------------------
  * Legacy BriefReady exports kept for existing modules (Review.tsx and
- * intakeHelper.ts) so the old workspace stays type-safe while ScopeGuard is
- * the active app shell. The live routes are rendered by ScopeGuardApp.
+ * intakeHelper.ts) so the old workspace stays type-safe while BriefReady is
+ * the active app shell. The live routes are rendered by BriefReadyApp.
  * ------------------------------------------------------------------------ */
 
 export const statuses = ["Confirmed", "Unclear", "Missing"] as const;
@@ -90,5 +90,5 @@ export function isReview(
 
 const rootElement = document.getElementById("root");
 if (rootElement) {
-  createRoot(rootElement).render(<ScopeGuardApp />);
+  createRoot(rootElement).render(<BriefReadyApp />);
 }

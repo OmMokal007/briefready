@@ -65,7 +65,7 @@ FALLBACK_PROMPT = """You are experiencing API connectivity issues. Provide a hel
 
 Context:
 - The user was trying to extract quotes from text
-- Ollama API is unavailable or timing out
+- The Requesty.ai LLM API is unavailable or timing out
 
 Your message should be:
 - Concise and friendly
