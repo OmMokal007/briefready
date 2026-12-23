@@ -1,0 +1,119 @@
+{
+  "id": "mobile_app",
+  "label": "Mobile App",
+  "description": "Android/iOS app with core screens, accounts, backend, notifications and store release.",
+  "baseline_key": "mobile_app",
+  "items": [
+    {
+      "id": "platforms",
+      "label": "Target platforms",
+      "category": "Deliverables",
+      "question": "Should the app launch on Android, iOS or both, and native or cross-platform?",
+      "keywords": ["android", "ios", "iphone", "both platforms", "cross-platform", "flutter", "react native"],
+      "risk_weight": 12
+    },
+    {
+      "id": "core_screens",
+      "label": "Core screens and navigation",
+      "category": "Pages",
+      "question": "Which core screens and navigation flows are needed in v1?",
+      "keywords": ["screens", "navigation", "onboarding", "home screen", "profile screen", "cart screen", "booking screen", "pages"],
+      "risk_weight": 10
+    },
+    {
+      "id": "auth_accounts",
+      "label": "User accounts and login",
+      "category": "Features",
+      "question": "How should users sign up and log in (OTP, email, social, guest)?",
+      "keywords": ["login", "signup", "sign up", "register", "otp", "authentication", "user accounts", "profile"],
+      "effort_item": "auth_accounts",
+      "risk_weight": 10
+    },
+    {
+      "id": "backend_api",
+      "label": "Backend and API",
+      "category": "Features",
+      "question": "What backend, database or cloud services should power the app?",
+      "keywords": ["backend", "api", "server", "database", "firebase", "supabase", "aws"],
+      "effort_item": "api_backend",
+      "risk_weight": 12
+    },
+    {
+      "id": "payments",
+      "label": "In-app payments or subscriptions",
+      "category": "Features",
+      "question": "Will the app take payments, subscriptions or UPI/card checkout?",
+      "keywords": ["upi", "payment", "payments", "subscription", "subscriptions", "in-app purchase", "razorpay", "stripe", "checkout"],
+      "effort_item": "payments_upi",
+      "risk_weight": 12
+    },
+    {
+      "id": "push_notifications",
+      "label": "Push notifications",
+      "category": "Features",
+      "question": "Which events should trigger push notifications, and who writes the messages?",
+      "keywords": ["push notification", "push notifications", "fcm", "notification", "notifications"],
+      "effort_item": "push_notifications",
+      "risk_weight": 8
+    },
+    {
+      "id": "admin_dashboard",
+      "label": "Admin dashboard and content updates",
+      "category": "Responsibilities",
+      "question": "Who will manage users, content and app data after launch?",
+      "keywords": ["admin", "dashboard", "cms", "manage users", "manage content", "who updates"],
+      "effort_item": "admin_dashboard",
+      "risk_weight": 8
+    },
+    {
+      "id": "offline_performance",
+      "label": "Offline and performance needs",
+      "category": "Features",
+      "question": "Does the app need offline mode, specific load times or crash monitoring?",
+      "keywords": ["offline", "performance", "speed", "crash", "analytics", "monitoring"],
+      "risk_weight": 6
+    },
+    {
+      "id": "app_store_release",
+      "label": "App Store / Play Store release",
+      "category": "Responsibilities",
+      "question": "Who owns the developer accounts and handles store review and release?",
+      "keywords": ["play store", "app store", "publishing", "release", "bundle id", "apk"],
+      "effort_item": "app_store_release",
+      "risk_weight": 12
+    },
+    {
+      "id": "design_direction",
+      "label": "Design direction",
+      "category": "Design",
+      "question": "Which references or brand guidelines should guide the app UI?",
+      "keywords": ["design", "ui", "ux", "brand", "figma", "theme", "style"],
+      "effort_item": "design_system",
+      "risk_weight": 6
+    },
+    {
+      "id": "deadline",
+      "label": "Launch deadline",
+      "category": "Deadline",
+      "question": "What is the target launch date or store submission deadline?",
+      "keywords": ["deadline", "launch date", "go live", "timeline", "within", "weeks", "days", "month", "asap", "urgent", "by friday", "by monday"],
+      "risk_weight": 10
+    },
+    {
+      "id": "budget",
+      "label": "Budget or scope cap",
+      "category": "Constraints",
+      "question": "What budget range should the app build work within?",
+      "keywords": ["budget", "cost", "price", "inr", "rupees", "lakh", "crore", "affordable", "cheap", "₹"],
+      "risk_weight": 10
+    },
+    {
+      "id": "acceptance",
+      "label": "Acceptance and test devices",
+      "category": "Acceptance",
+      "question": "Which test devices and acceptance checks must pass before release?",
+      "keywords": ["acceptance", "approve", "approval", "sign off", "sign-off", "test devices", "definition of done", "uat"],
+      "risk_weight": 6
+    }
+  ]
+}

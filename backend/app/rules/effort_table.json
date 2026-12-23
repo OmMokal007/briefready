@@ -1,0 +1,199 @@
+{
+  "currency": "INR",
+  "currency_symbol": "₹",
+  "rate_basis": "India-first blended agency rate, indicative only",
+  "blended_rate_inr_per_hour": 1200,
+  "baselines": {
+    "ecommerce": {
+      "label": "Core storefront (catalog shell, pages, responsive UI)",
+      "hours": 96,
+      "days": 14,
+      "inr_min": 120000,
+      "inr_max": 280000
+    },
+    "landing_page": {
+      "label": "Landing page design, build and responsive layout",
+      "hours": 32,
+      "days": 5,
+      "inr_min": 30000,
+      "inr_max": 75000
+    },
+    "mobile_app": {
+      "label": "Mobile app core UI, navigation and integration setup",
+      "hours": 120,
+      "days": 18,
+      "inr_min": 140000,
+      "inr_max": 320000
+    }
+  },
+  "items": {
+    "catalog": {
+      "label": "Product catalog and categories",
+      "hours": 24,
+      "days": 3,
+      "inr_min": 28000,
+      "inr_max": 65000
+    },
+    "product_admin": {
+      "label": "Product admin and stock updates",
+      "hours": 14,
+      "days": 2,
+      "inr_min": 14000,
+      "inr_max": 32000
+    },
+    "payments_upi": {
+      "label": "UPI / payment gateway and checkout",
+      "hours": 36,
+      "days": 5,
+      "inr_min": 42000,
+      "inr_max": 95000
+    },
+    "refund_policy": {
+      "label": "Refund and return policy flow",
+      "hours": 8,
+      "days": 1,
+      "inr_min": 8000,
+      "inr_max": 18000
+    },
+    "gst_invoice": {
+      "label": "GST invoice and tax fields",
+      "hours": 14,
+      "days": 2,
+      "inr_min": 14000,
+      "inr_max": 30000
+    },
+    "failed_payments": {
+      "label": "Failed payment and retry handling",
+      "hours": 10,
+      "days": 2,
+      "inr_min": 10000,
+      "inr_max": 24000
+    },
+    "order_emails": {
+      "label": "Order confirmation emails / notifications",
+      "hours": 10,
+      "days": 1,
+      "inr_min": 10000,
+      "inr_max": 24000
+    },
+    "extra_page": {
+      "label": "Additional page",
+      "hours": 6,
+      "days": 1,
+      "inr_min": 6000,
+      "inr_max": 14000
+    },
+    "extra_section": {
+      "label": "Additional section",
+      "hours": 4,
+      "days": 1,
+      "inr_min": 4000,
+      "inr_max": 10000
+    },
+    "lead_form": {
+      "label": "Lead / enquiry form and notifications",
+      "hours": 8,
+      "days": 1,
+      "inr_min": 8000,
+      "inr_max": 18000
+    },
+    "copywriting": {
+      "label": "Copywriting and content entry",
+      "hours": 8,
+      "days": 2,
+      "inr_min": 8000,
+      "inr_max": 22000
+    },
+    "seo_analytics": {
+      "label": "SEO and analytics setup",
+      "hours": 6,
+      "days": 1,
+      "inr_min": 6000,
+      "inr_max": 15000
+    },
+    "design_system": {
+      "label": "Design direction and component styling",
+      "hours": 16,
+      "days": 3,
+      "inr_min": 18000,
+      "inr_max": 40000
+    },
+    "cms_blog": {
+      "label": "Blog / CMS module",
+      "hours": 20,
+      "days": 3,
+      "inr_min": 22000,
+      "inr_max": 48000
+    },
+    "auth_accounts": {
+      "label": "User accounts, login and profiles",
+      "hours": 24,
+      "days": 4,
+      "inr_min": 26000,
+      "inr_max": 60000
+    },
+    "api_backend": {
+      "label": "Backend API and database setup",
+      "hours": 40,
+      "days": 6,
+      "inr_min": 45000,
+      "inr_max": 100000
+    },
+    "push_notifications": {
+      "label": "Push notifications",
+      "hours": 18,
+      "days": 3,
+      "inr_min": 18000,
+      "inr_max": 42000
+    },
+    "admin_dashboard": {
+      "label": "Admin dashboard and content updates",
+      "hours": 30,
+      "days": 5,
+      "inr_min": 32000,
+      "inr_max": 75000
+    },
+    "app_store_release": {
+      "label": "App Store / Play Store release",
+      "hours": 20,
+      "days": 4,
+      "inr_min": 22000,
+      "inr_max": 50000
+    },
+    "mobile_app_build": {
+      "label": "Dedicated mobile app build",
+      "hours": 160,
+      "days": 24,
+      "inr_min": 180000,
+      "inr_max": 450000
+    },
+    "custom_animation": {
+      "label": "Custom motion / animation work",
+      "hours": 16,
+      "days": 3,
+      "inr_min": 18000,
+      "inr_max": 40000
+    },
+    "third_party_integration": {
+      "label": "Third-party API integration",
+      "hours": 24,
+      "days": 4,
+      "inr_min": 25000,
+      "inr_max": 60000
+    },
+    "multilingual": {
+      "label": "Multi-language support",
+      "hours": 24,
+      "days": 4,
+      "inr_min": 25000,
+      "inr_max": 55000
+    },
+    "booking_system": {
+      "label": "Booking / scheduling system",
+      "hours": 48,
+      "days": 8,
+      "inr_min": 55000,
+      "inr_max": 140000
+    }
+  }
+}

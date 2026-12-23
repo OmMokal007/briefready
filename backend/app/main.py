@@ -29,6 +29,12 @@ from app.fallback import handle_fallback
 from app.llm import OllamaOutputError, OllamaUnavailableError, ollama_client
 from app.ratelimit import RateLimiter
 from app.review_fallback import fallback_questions_for_points
+from app.scopeguard import (
+    PackValidationError,
+    analyze_scope,
+    check_scope_change,
+    load_default_pack,
+)
 
 # Initialize FastAPI application
 app = FastAPI(
@@ -91,6 +97,45 @@ class ReviewRequest(BaseModel):
     def text_must_not_be_blank(cls, value: str) -> str:
         if not value.strip():
             raise ValueError("Text cannot be empty or contain only whitespace.")
+        return value
+
+
+class ScopeReviewRequest(BaseModel):
+    """Request body for POST /api/scope-review (deterministic engine)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=8000)
+    project_type: Literal["ecommerce", "landing_page", "mobile_app"]
+    pack: Optional[Dict[str, Any]] = None
+    timeline_days: Optional[int] = Field(default=None, ge=1, le=3650)
+    budget_inr: Optional[int] = Field(default=None, ge=0)
+
+    @field_validator("text")
+    @classmethod
+    def text_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Text cannot be empty or contain only whitespace.")
+        return value
+
+
+class ScopeCheckRequest(BaseModel):
+    """Request body for stateless POST /api/scope-check."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    project_type: Literal["ecommerce", "landing_page", "mobile_app"]
+    approved_scope: Dict[str, Any]
+    change_request: str = Field(min_length=1, max_length=8000)
+    pack: Optional[Dict[str, Any]] = None
+
+    @field_validator("change_request")
+    @classmethod
+    def change_request_must_not_be_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError(
+                "Change request cannot be empty or contain only whitespace."
+            )
         return value
 
 
@@ -966,6 +1011,47 @@ async def review_status() -> JSONResponse:
         content={"mode": _review_mode()},
         headers={"Cache-Control": "no-store"},
     )
+
+
+@app.get("/api/rulebooks")
+async def scope_rulebooks() -> Dict[str, Any]:
+    """Return the built-in ScopeGuard rulebooks, vague triggers and effort table."""
+    return load_default_pack()
+
+
+@app.post("/api/scope-review")
+async def scope_review(
+    payload: ScopeReviewRequest, request: Request
+) -> Dict[str, Any]:
+    """Deterministic rulebook review with risk scoring and effort estimates."""
+    _check_rate_limit(request)
+    try:
+        return analyze_scope(
+            payload.text,
+            payload.project_type,
+            pack=payload.pack,
+            timeline_days=payload.timeline_days,
+            budget_inr=payload.budget_inr,
+        )
+    except PackValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@app.post("/api/scope-check")
+async def scope_check(
+    payload: ScopeCheckRequest, request: Request
+) -> Dict[str, Any]:
+    """Stateless comparison of a follow-up request against approved v1 scope."""
+    _check_rate_limit(request)
+    try:
+        return check_scope_change(
+            payload.change_request,
+            payload.approved_scope,
+            project_type=payload.project_type,
+            pack=payload.pack,
+        )
+    except PackValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/review")

@@ -1,23 +1,45 @@
-# BriefReady
+# ScopeGuard
 
-Stateless client-request review app that turns vague project notes into a structured review, editable brief, checklist, and client questions—without persisting user data or inventing facts.
+ScopeGuard is a client-side scope review and scope-creep guard for freelance and agency work. Paste a client message, pick a project type, and get a deterministic rulebook review, project brief, delivery checklist, client questions, India-first effort estimate and a printable Scope Agreement (v1). Later follow-up messages are compared with the approved v1 snapshot and classified as **in scope**, **out of scope** or **unclear**, with extra effort, INR delta and WhatsApp/email reply drafts.
 
-## What It Does
-- **Quote-grounded review:** Separates `Confirmed`, `Unclear`, and `Missing` scope items and checks quotes against the pasted text.
-- **Deterministic question fallback:** `backend/app/review_fallback.py` fills in up to 5 plain-language questions for `Missing`/`Unclear` categories when the model returns fewer than 3.
-- **Guided intake & exports:** `frontend/src/intakeHelper.ts` and `frontend/src/intake.css` add starter packs (*Goods marketplace*, *B2B wholesale catalog*, *Service / slot booking*, *Launch / lead site*), `[Client answer]`-tagged follow-ups, a client follow-up message, and a builder handoff prompt.
-- **Strict privacy boundaries:** No database or user accounts; starter packs are explicitly labeled as unconfirmed suggestions, not quotes.
+No database, accounts, API keys or server-side persistence are used. Working state and approved snapshots stay in the browser session and can be exported/imported as JSON. Built-in rulebooks and the effort table live as editable JSON under `backend/app/rules/`.
 
-## Stack
-- **Frontend:** React, TypeScript, Vite (`frontend/`)
-- **Backend:** FastAPI, Pydantic v2 (`backend/`), 72 pytest tests passing
-- **Local runtime LLM:** Ollama (`qwen3.5:9b`) with thinking-field fallback
+## Pages
 
-## Run Locally
+| Route | Purpose |
+| --- | --- |
+| `/` | Intake & Rulebook — paste client message, pick a project type, preview rules |
+| `/workspace` | Scope Review & Agreement — Review, Brief, Checklist, Client Questions, Estimate, Changes tabs; Approve Scope (v1); Markdown exports; print/PDF |
+| `/changes` | Scope Creep Guard — import/export approved v1 snapshots, check follow-ups, copy replies, change history |
+| `/rules` | Rulebooks & Effort Table — inspect/edit JSON rulebook sections, import/export scope packs, reset built-ins |
 
-### 1. Backend
+## API
+
+Existing BriefReady endpoints remain unchanged: `GET /health`, `GET /api/status`, `POST /api/review`, `POST /api/analyze`.
+
+ScopeGuard adds:
+
+- `GET /api/rulebooks` — assembled built-in scope pack.
+- `POST /api/scope-review` — deterministic analysis with verbatim quote grounding, 0–100 risk score, timeline realism and indicative effort estimate. Optional `pack`, `timeline_days`, `budget_inr`.
+- `POST /api/scope-check` — stateless comparison of a follow-up message against an approved v1 snapshot. Optional `pack`.
+
+New endpoints are rate-limited (10 requests/minute per IP) and validate strictly (422 on invalid/extra fields or packs).
+
+## Run locally
+
 ```bash
-cd backend
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+# Backend (from backend/)
 .venv/bin/uvicorn app.main:app --reload --port 8000
+
+# Frontend (from frontend/)
+npm run dev -- --port 5173
+```
+
+The Vite dev server proxies `/api` to `http://127.0.0.1:8000`. Routes use the browser History API; configure the static host to fall back to `index.html`.
+
+## Verify
+
+```bash
+cd backend && .venv/bin/pytest -v
+cd frontend && npx tsc --noEmit && npm run build
+```

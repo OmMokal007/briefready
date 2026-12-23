@@ -1,0 +1,148 @@
+{
+  "id": "ecommerce",
+  "label": "Ecommerce / Goods Marketplace",
+  "description": "Online store or marketplace selling products with UPI/card checkout, catalog and order handling.",
+  "baseline_key": "ecommerce",
+  "items": [
+    {
+      "id": "catalog_structure",
+      "label": "Product catalog and categories",
+      "category": "Features",
+      "question": "How will products be organised into categories, filters and product pages?",
+      "keywords": ["product catalog", "catalog", "catalogue", "product categories", "categories", "collections", "product listing", "listings", "sku"],
+      "effort_item": "catalog",
+      "risk_weight": 12
+    },
+    {
+      "id": "product_count",
+      "label": "Product count and variants",
+      "category": "Features",
+      "question": "How many products and variants will launch with?",
+      "keywords": ["product count", "sku count", "number of products", "product quantity"],
+      "patterns": ["\\b\\d+\\+?\\s*(?:products?|skus?|items?|variants?)\\b"],
+      "risk_weight": 8
+    },
+    {
+      "id": "stock_owner",
+      "label": "Stock and catalog owner",
+      "category": "Responsibilities",
+      "question": "Who will add products and keep stock updated after launch?",
+      "keywords": ["stock owner", "inventory owner", "update stock", "manage stock", "stock management", "inventory management", "who updates products"],
+      "effort_item": "product_admin",
+      "risk_weight": 10
+    },
+    {
+      "id": "upi_payments",
+      "label": "UPI and online payments",
+      "category": "Features",
+      "question": "Which payment options should checkout support (UPI, cards, netbanking, COD)?",
+      "keywords": ["upi", "payment", "payments", "checkout", "online payment", "paytm", "phonepe", "google pay", "gpay"],
+      "effort_item": "payments_upi",
+      "risk_weight": 15
+    },
+    {
+      "id": "payment_gateway",
+      "label": "Payment gateway",
+      "category": "Features",
+      "question": "Which payment gateway should be integrated (Razorpay, Cashfree, PayU, etc.)?",
+      "keywords": ["payment gateway", "razorpay", "payu", "cashfree", "stripe", "gateway", "paytm", "phonepe"],
+      "effort_item": "payments_upi",
+      "risk_weight": 10
+    },
+    {
+      "id": "refund_policy",
+      "label": "Refund and return policy",
+      "category": "Features",
+      "question": "What is the refund, return and cancellation policy, and how should it appear at checkout?",
+      "keywords": ["refund", "refunds", "return policy", "returns", "cancellation policy", "cancellation"],
+      "effort_item": "refund_policy",
+      "risk_weight": 8
+    },
+    {
+      "id": "gst_invoice",
+      "label": "GST invoice and tax details",
+      "category": "Features",
+      "question": "Should GST invoices be generated, and what GSTIN/tax fields are required?",
+      "keywords": ["gst", "gstin", "tax invoice", "invoice", "invoices", "tax"],
+      "effort_item": "gst_invoice",
+      "risk_weight": 10
+    },
+    {
+      "id": "failed_payment",
+      "label": "Failed payment handling",
+      "category": "Features",
+      "question": "What should happen when a UPI or card payment fails or is retried?",
+      "keywords": ["failed payment", "payment failed", "payment failure", "failed transaction", "retry payment", "payment retry", "webhook"],
+      "effort_item": "failed_payments",
+      "risk_weight": 8
+    },
+    {
+      "id": "order_emails",
+      "label": "Order emails and notifications",
+      "category": "Features",
+      "question": "Which order confirmation emails or SMS/WhatsApp notifications should be sent?",
+      "keywords": ["order email", "order emails", "order confirmation", "confirmation email", "order notification", "order notifications", "email notification", "sms notification", "whatsapp notification"],
+      "effort_item": "order_emails",
+      "risk_weight": 8
+    },
+    {
+      "id": "pages_sections",
+      "label": "Storefront pages and sections",
+      "category": "Pages",
+      "question": "Which storefront pages are needed (home, category, product, cart, checkout, account)?",
+      "keywords": ["pages", "sections", "home", "homepage", "product page", "cart page", "checkout page", "account page"],
+      "risk_weight": 8
+    },
+    {
+      "id": "design_direction",
+      "label": "Design direction",
+      "category": "Design",
+      "question": "Which references, brand colours and logo should guide the store design?",
+      "keywords": ["design", "logo", "brand", "style", "theme", "look", "reference"],
+      "effort_item": "design_system",
+      "risk_weight": 6
+    },
+    {
+      "id": "content_assets",
+      "label": "Content and product images",
+      "category": "Content",
+      "question": "Who will provide product photos, descriptions and banner copy?",
+      "keywords": ["content", "copy", "images", "photos", "product photos", "banners", "video"],
+      "effort_item": "copywriting",
+      "risk_weight": 8
+    },
+    {
+      "id": "deadline",
+      "label": "Launch deadline",
+      "category": "Deadline",
+      "question": "What is the final launch date or deadline?",
+      "keywords": ["deadline", "launch date", "go live", "timeline", "within", "weeks", "days", "month", "asap", "urgent", "by friday", "by monday"],
+      "risk_weight": 10
+    },
+    {
+      "id": "budget",
+      "label": "Budget or scope cap",
+      "category": "Constraints",
+      "question": "What budget range or scope cap should the build work within?",
+      "keywords": ["budget", "cost", "price", "inr", "rupees", "lakh", "crore", "affordable", "cheap", "₹"],
+      "risk_weight": 10
+    },
+    {
+      "id": "admin_updates",
+      "label": "Admin and order updates",
+      "category": "Responsibilities",
+      "question": "Who will manage orders, products and updates after launch?",
+      "keywords": ["admin", "dashboard", "update products", "manage orders", "who manages", "who updates"],
+      "effort_item": "admin_dashboard",
+      "risk_weight": 8
+    },
+    {
+      "id": "acceptance",
+      "label": "Acceptance and sign-off",
+      "category": "Acceptance",
+      "question": "How will you test and approve the store before launch?",
+      "keywords": ["acceptance", "approve", "approval", "sign off", "sign-off", "definition of done", "test", "uat"],
+      "risk_weight": 6
+    }
+  ]
+}

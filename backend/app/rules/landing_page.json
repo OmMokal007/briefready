@@ -1,0 +1,92 @@
+{
+  "id": "landing_page",
+  "label": "Landing Page",
+  "description": "Single focused campaign or offer page that explains the value proposition and captures enquiries.",
+  "baseline_key": "landing_page",
+  "items": [
+    {
+      "id": "offer_goal",
+      "label": "Offer and conversion goal",
+      "category": "Deliverables",
+      "question": "What is the single offer and the main action visitors should take?",
+      "keywords": ["offer", "campaign", "promote", "sell", "goal", "lead", "leads", "enquiry", "enquiries", "enquiry form", "waitlist", "signup", "conversion"],
+      "risk_weight": 12
+    },
+    {
+      "id": "sections",
+      "label": "Page sections and structure",
+      "category": "Pages",
+      "question": "Which sections should the page include (hero, benefits, proof, pricing, FAQ)?",
+      "keywords": ["sections", "hero", "benefits", "testimonials", "social proof", "faq", "page sections", "headline", "call to action", "cta"],
+      "risk_weight": 10
+    },
+    {
+      "id": "lead_form",
+      "label": "Call to action and lead form",
+      "category": "Features",
+      "question": "How should enquiries reach you (form, WhatsApp, phone, email)?",
+      "keywords": ["contact form", "lead form", "enquiry form", "inquiry form", "signup form", "call to action", "cta", "whatsapp button", "book a call"],
+      "effort_item": "lead_form",
+      "risk_weight": 12
+    },
+    {
+      "id": "content_assets",
+      "label": "Content and images",
+      "category": "Content",
+      "question": "Who will provide the copy, images, logo and testimonials?",
+      "keywords": ["content", "copy", "images", "photos", "video", "logo files", "headline text", "testimonials"],
+      "effort_item": "copywriting",
+      "risk_weight": 8
+    },
+    {
+      "id": "design_direction",
+      "label": "Design direction",
+      "category": "Design",
+      "question": "Which references, brand colours and logo should guide the design?",
+      "keywords": ["design", "brand", "logo", "style", "theme", "look", "reference", "mockup"],
+      "effort_item": "design_system",
+      "risk_weight": 6
+    },
+    {
+      "id": "seo_analytics",
+      "label": "SEO and analytics setup",
+      "category": "Features",
+      "question": "Should the page include SEO basics, analytics or ad tracking pixels?",
+      "keywords": ["seo", "analytics", "google analytics", "meta pixel", "tracking", "search console"],
+      "effort_item": "seo_analytics",
+      "risk_weight": 6
+    },
+    {
+      "id": "domain_hosting",
+      "label": "Domain and hosting",
+      "category": "Responsibilities",
+      "question": "Who owns the domain, hosting and deployment account?",
+      "keywords": ["domain", "hosting", "server", "deploy", "deployment", "ssl", "dns"],
+      "risk_weight": 6
+    },
+    {
+      "id": "deadline",
+      "label": "Launch deadline",
+      "category": "Deadline",
+      "question": "What is the final launch date or campaign deadline?",
+      "keywords": ["deadline", "launch date", "go live", "timeline", "within", "weeks", "days", "month", "asap", "urgent", "by friday", "by monday"],
+      "risk_weight": 10
+    },
+    {
+      "id": "budget",
+      "label": "Budget or scope cap",
+      "category": "Constraints",
+      "question": "What budget range should the landing page work within?",
+      "keywords": ["budget", "cost", "price", "inr", "rupees", "lakh", "affordable", "cheap", "₹"],
+      "risk_weight": 10
+    },
+    {
+      "id": "acceptance",
+      "label": "Acceptance and sign-off",
+      "category": "Acceptance",
+      "question": "How will you review and approve the page before launch?",
+      "keywords": ["acceptance", "approve", "approval", "sign off", "sign-off", "definition of done", "test", "uat"],
+      "risk_weight": 6
+    }
+  ]
+}
